@@ -1181,6 +1181,37 @@ static int open_library(android_namespace_t* ns,
     return fd;
   }
 
+  // libhybris (Oniro): system libraries get system dependencies first.
+  // The search path is flat and vendor-first (Mali and the vendor HALs need
+  // vendor copies), but on a VNDK-less vendor that hands system libraries
+  // vendor builds of libraries that exist on both sides and behave
+  // differently: the vendor libbinder.so defaults to /dev/vndbinder, so the
+  // system libbinder_ndk.so reached the wrong servicemanager and no AIDL
+  // HAL could be found (Pixel 6a: libui skipped Gralloc5, "gralloc-mapper is
+  // missing").  Android solves this with linker namespaces; here, when the
+  // library asking is a system one, its NEEDED entries are looked up in the
+  // system directory first.  libc++ and libdmabufheap stay vendor-first:
+  // the vendor GPU stack needs the vendor copies, which are newer supersets
+  // (the Ubuntu Touch port binds them over the system ones).  Enabled by
+  // the device's Halium image (pull-halium-blobs.sh) through the marker
+  // below, so the older Volla vendors keep their behaviour.
+  static const char* const kSystemFirstMarker = "/android/halium-overlay/hybris-system-first-deps";
+  static int system_first = -1;
+  if (system_first < 0) {
+    system_first = access(kSystemFirstMarker, F_OK) == 0;
+  }
+  if (system_first && needed_by != nullptr &&
+      strncmp(needed_by->get_realpath(), "/android/system/", 16) == 0 &&
+      strcmp(name, "libc++.so") != 0 && strcmp(name, "libdmabufheap.so") != 0) {
+    std::vector<std::string> system_dir = { kSystemLibDir };
+    int sfd = open_library_on_paths(zip_archive_cache, name, file_offset, system_dir, realpath);
+    if (sfd != -1) {
+      TRACE("[ %s needed by system library %s: taken from %s ]", name,
+            needed_by->get_realpath(), kSystemLibDir);
+      return sfd;
+    }
+  }
+
   // Otherwise we try LD_LIBRARY_PATH first, and fall back to the default library path
   TRACE("[ opening %s from namespace %s from %s]", name, ns->get_name(), join(ns->get_ld_library_paths(), ':').c_str());
   int fd = open_library_on_paths(zip_archive_cache, name, file_offset, ns->get_ld_library_paths(), realpath);
