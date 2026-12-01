@@ -94,10 +94,30 @@ void hybris_propcache_list(hybris_propcache_list_cb cb, void *cookie)
 	}
 }
 
+/*
+ * On OpenHarmony the Android system is not at /system but mounted at
+ * /android (the Halium rootfs), and the Android property service socket
+ * lives in the container's namespace, so this cache is the only property
+ * source for Android libraries running in OHOS processes.  Without it
+ * every lookup is empty, including ro.build.version.sdk: bionic's
+ * android_get_device_api_level() then reports 0 and __builtin_available()
+ * checks fail (the Android 17 libui skips Gralloc5, the only mapper of the
+ * Pixel 6a's vendor, and aborts "gralloc-mapper is missing").
+ */
+static const char *const vendor_build_prop = "/android/vendor/build.prop";
+
+static FILE *open_system_build_prop(void)
+{
+	FILE *f = fopen("/system/build.prop", "r");
+	if (!f)
+		f = fopen("/android/system/build.prop", "r");
+	return f;
+}
+
 static void cache_update()
 {
 	struct stat st;
-	FILE *f = fopen("/system/build.prop", "r");
+	FILE *f = open_system_build_prop();
 
 	if (!f)
 		return;
@@ -122,6 +142,13 @@ static void cache_update()
 		/* cache is stale. fill it back up with fresh data first. */
 		cache_empty_internal();
 		cache_repopulate_internal(f);
+		{
+			FILE *vf = fopen(vendor_build_prop, "r");
+			if (vf) {
+				cache_repopulate_internal(vf);
+				fclose(vf);
+			}
+		}
 		cache_repopulate_cmdline_internal();
 
 		/* sort by keys */

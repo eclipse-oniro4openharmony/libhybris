@@ -2448,6 +2448,23 @@ struct open_redirect open_redirects[] = {
      */
     { "/vendor/lib64/lib", "/android/vendor/lib64/lib" },
     { "/vendor/lib/lib", "/android/vendor/lib/lib" },
+    /*
+     * libhidl decides whether HIDL exists at all by access()ing the
+     * hwservicemanager binary (isHwServiceManagerInstalled()); when that
+     * fails every getService is refused ("Trying to get transport ...
+     * without hwservicemanager").  The binary runs in the Halium container,
+     * where its path is not ours, and /android/system/bin/hwservicemanager
+     * is an absolute symlink that only resolves in there, hence the
+     * system_ext target.  Halium 16 (the Pixel 6a) hits this in every HIDL
+     * user, starting with the HIDL composer.
+     */
+    { "/system_ext/bin/hwservicemanager", "/android/system/system_ext/bin/hwservicemanager" },
+    { "/system/system_ext/bin/hwservicemanager", "/android/system/system_ext/bin/hwservicemanager" },
+    { "/system/bin/hwservicemanager", "/android/system/system_ext/bin/hwservicemanager" },
+    /* The same for libbinder: ProcessState refuses /dev/vndbinder unless
+     * access("/vendor/bin/vndservicemanager") succeeds ("vndservicemanager
+     * is not started on this device"). */
+    { "/vendor/bin/vndservicemanager", "/android/vendor/bin/vndservicemanager" },
     { NULL, NULL }
 };
 
