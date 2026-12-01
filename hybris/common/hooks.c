@@ -2438,6 +2438,20 @@ struct open_redirect open_redirects[] = {
     /* Android's /system/vendor -> /vendor symlink has no counterpart here,
      * and parts of the MTK audio HAL spell their config paths that way. */
     { "/system/vendor", "/android/vendor" },
+    /* Pixel 6a (gs101) audio HAL: audio.platform.aoc.so builds its mixer
+     * path as "/vendor/etc/" + "mixer_paths.xml" and fails init with an
+     * empty path when it is not there; its AoC tuning files sit under
+     * /vendor/etc/aoc/ and its effect libraries in /vendor/lib64/soundfx. */
+    { "/vendor/etc/mixer_paths", "/android/vendor/etc/mixer_paths" },
+    { "/vendor/etc/aoc/", "/android/vendor/etc/aoc/" },
+    { "/vendor/lib64/soundfx", "/android/vendor/lib64/soundfx" },
+    /* Android 16 libmeminfo's static initialiser fopen()s
+     * /system/etc/init/netbpfload.rc and abort()s unless its first line
+     * parses as a version header ("# a b sdk x y #").  The file belongs to
+     * the mainline tethering module, which Halium does not ship; the camera
+     * NDK client stack pulls libmeminfo in (Pixel 6a).  The device's Halium
+     * image carries a stub outside the guest's init directory. */
+    { "/system/etc/init/netbpfload.rc", "/android/halium-overlay/hybris/netbpfload.rc" },
     /*
      * Absolute library paths.  _hybris_hook_dlopen already remaps /vendor/
      * to /android/vendor/, but HALs commonly access()/stat() a plugin before
